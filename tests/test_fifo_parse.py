@@ -48,12 +48,32 @@ def test_negative_temperature():
     assert s.temperature_c == pytest.approx(23.0)
 
 
-@pytest.mark.parametrize("raw", [524287, -524288, -524287])
-def test_clipping_extremes(raw):
-    (s,), _ = parse_packets(build_packet(accel=(0, raw & ~1, 0)))
+@pytest.mark.parametrize("sign", [1, -1])
+def test_clipping_extremes(sign):
+    # -524288 is the invalid marker, so the negative rail is one step above it.
+    (s,), _ = parse_packets(build_packet(accel=(0, sign * 524286, 0)))
     assert s.accel_clipped and not s.gyro_clipped
-    (s,), _ = parse_packets(build_packet(gyro=(0, 0, raw)))
+    (s,), _ = parse_packets(build_packet(gyro=(0, 0, sign * 524287)))
     assert s.gyro_clipped and not s.accel_clipped
+
+
+def test_gyro_not_started_is_invalid_and_keeps_the_rest():
+    # As recorded on the probes: the first packets after power-up.
+    (s,), bad = parse_packets(
+        build_packet(accel=(720, -102, 16224), gyro=(-524288,) * 3, timestamp=2030)
+    )
+    assert bad == 0
+    assert not s.gyro_valid and not s.gyro_clipped
+    assert all(math.isnan(v) for v in (s.gx_rad_s, s.gy_rad_s, s.gz_rad_s))
+    assert s.accel_valid and s.timestamp_raw == 2030
+    assert s.az_m_s2 == pytest.approx(16224 / 16384 * G)
+
+
+def test_one_invalid_axis_invalidates_only_its_sensor():
+    (s,), _ = parse_packets(build_packet(accel=(0, -524288, 0), gyro=(5, 0, 0)))
+    assert not s.accel_valid and not s.accel_clipped
+    assert math.isnan(s.ax_m_s2) and math.isnan(s.az_m_s2)
+    assert s.gyro_valid and s.gx_rad_s > 0
 
 
 def test_just_below_clip():

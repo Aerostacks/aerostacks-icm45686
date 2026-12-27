@@ -67,7 +67,12 @@ class FifoConfig:
 
 @dataclass(frozen=True)
 class FifoSample:
-    """One hi-res FIFO packet. ``timestamp_raw`` is the 16-bit chip counter."""
+    """One hi-res FIFO packet. ``timestamp_raw`` is the 16-bit chip counter.
+
+    A sensor the chip had no data for (the gyro needs a few samples to start)
+    has ``accel_valid`` or ``gyro_valid`` False and NaN on all three axes. The
+    packet is kept because its timestamp and the other sensor are still good.
+    """
 
     timestamp_raw: int
     ax_m_s2: float
@@ -80,6 +85,8 @@ class FifoSample:
     accel_clipped: bool
     gyro_clipped: bool
     header: int = 0
+    accel_valid: bool = True
+    gyro_valid: bool = True
 
 
 @dataclass(frozen=True)
@@ -135,6 +142,12 @@ def parse_packets(
         gyro_scale = math.radians(1) / c.HIRES_GYRO_LSB_PER_DPS
         accel_limit = c.HIRES_ACCEL_FULL_SCALE_RAW
         gyro_limit = c.HIRES_FULL_SCALE_RAW
+        accel_valid = c.HIRES_INVALID_VALUE not in raw[:3]
+        gyro_valid = c.HIRES_INVALID_VALUE not in raw[3:]
+        if not accel_valid:
+            accel_scale = math.nan
+        if not gyro_valid:
+            gyro_scale = math.nan
         samples.append(
             FifoSample(
                 timestamp_raw=words[7],
@@ -145,9 +158,12 @@ def parse_packets(
                 gy_rad_s=raw[4] * gyro_scale,
                 gz_rad_s=raw[5] * gyro_scale,
                 temperature_c=25 + temp / c.FIFO_TEMP_SENSITIVITY,
-                accel_clipped=any(abs(v) >= accel_limit for v in raw[:3]),
-                gyro_clipped=any(abs(v) >= gyro_limit for v in raw[3:]),
+                accel_clipped=accel_valid
+                and any(abs(v) >= accel_limit for v in raw[:3]),
+                gyro_clipped=gyro_valid and any(abs(v) >= gyro_limit for v in raw[3:]),
                 header=header,
+                accel_valid=accel_valid,
+                gyro_valid=gyro_valid,
             )
         )
     return samples, malformed

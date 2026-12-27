@@ -7,6 +7,8 @@ LOW_NOISE_MODES = 0x0F
 
 # TDK and the Linux kernel reserve -32768 (0x8000) for "no valid data".
 INVALID_VALUE = -32768
+# The same marker in a 20-bit hi-res FIFO value.
+HIRES_INVALID_VALUE = -524288
 
 ACCEL_RANGES = {32: 0, 16: 1, 8: 2, 4: 3, 2: 4}
 GYRO_RANGES = {
