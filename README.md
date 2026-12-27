@@ -70,6 +70,12 @@ less than one 65.5 ms timestamp wrap). Hi-res data is always scaled to +/-32 g a
 +/-4000 dps regardless of the configured ranges. `FifoBatch.was_full` means the
 FIFO had no room for another packet, so stream mode overwrote the oldest data.
 
+The first two or three samples after power-up often arrive before the gyro has
+started. Such a sample has `gyro_valid=False` and NaN angular rates; its timestamp
+and acceleration are real (`accel_valid` works the same way). Feed every
+timestamp to the unwrapper, but check the flags before using the values. Up to
+0.2.0 these samples read -4000 dps on all axes.
+
 ## Soft reset may NACK
 
 On some buses, notably bit-banged `i2c-gpio`, the chip resets before it
